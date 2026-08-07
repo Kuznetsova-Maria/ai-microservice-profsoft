@@ -11,8 +11,8 @@ logger = logging.getLogger(__name__)
 def send_result(task: Task) -> bool:
     payload = {"external_id": task.external_id, "result": task.result}
 
-    if settings.TEST_MODE or not settings.RESULT_URL:
-        logger.info("Export skipped (TEST_MODE=%s, RESULT_URL=%r): %s", settings.TEST_MODE, settings.RESULT_URL, payload)
+    if not settings.RESULT_URL:
+        logger.info("Export skipped: RESULT_URL is empty: %s", payload)
         return True
 
     try:

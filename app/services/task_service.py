@@ -53,7 +53,10 @@ def mark_done(db: Session, task: Task, result: str) -> None:
 def mark_failed_or_retry(db: Session, task: Task, error_msg: str) -> None:
     task.attempts += 1
     task.error = error_msg
-    task.status = "pending"
+    if task.attempts >= settings.MAX_ATTEMPTS:
+        task.status = "failed"
+    else:
+        task.status = "pending"
     db.commit()
     db.refresh(task)
 

@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.db.database import SessionLocal
 from app.services.ai_service import classify
 from app.services.export_service import send_result
-from app.services import task_service
+from app.services import index_service, task_service
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,33 @@ def reset_stuck_job() -> None:
         db.close()
 
 
+def index_idle_documents() -> None:
+    db = SessionLocal()
+    try:
+        document = index_service.claim_one_idle(db)
+        if document is None:
+            return
+
+        logger.info(
+            "Document claimed for indexing: id=%s source=%s",
+            document.id,
+            document.source,
+        )
+        index_service.index_document(db, document)
+    finally:
+        db.close()
+
+
+def reset_stuck_documents_job() -> None:
+    db = SessionLocal()
+    try:
+        count = index_service.reset_stuck(db)
+        if count > 0:
+            logger.info("Reset %d stuck document(s) from syncing to idle", count)
+    finally:
+        db.close()
+
+
 def start_scheduler() -> BackgroundScheduler:
     scheduler = BackgroundScheduler()
     scheduler.add_job(
@@ -99,9 +126,22 @@ def start_scheduler() -> BackgroundScheduler:
         seconds=60,
         id="reset_stuck",
     )
+    scheduler.add_job(
+        index_idle_documents,
+        "interval",
+        seconds=settings.POLL_INTERVAL,
+        id="index_idle_documents",
+    )
+    scheduler.add_job(
+        reset_stuck_documents_job,
+        "interval",
+        seconds=60,
+        id="reset_stuck_documents",
+    )
     scheduler.start()
     logger.info(
-        "Scheduler started: process_pending/export_done every %ss, reset_stuck every 60s",
+        "Scheduler started: process_pending/export_done/index_idle_documents every %ss, "
+        "reset_stuck every 60s",
         settings.POLL_INTERVAL,
     )
     return scheduler
